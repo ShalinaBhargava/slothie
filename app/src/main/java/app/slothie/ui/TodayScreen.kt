@@ -73,6 +73,8 @@ fun TodayScreen(ui: UiState, vm: SlothieViewModel, modifier: Modifier = Modifier
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
 
+        FocusCard(ui, vm)
+
         if (!ui.hasUsageAccess) {
             PermissionCard(
                 "Let me see the phone's own usage log",

@@ -46,6 +46,8 @@ fun HoursScreen(ui: UiState, vm: SlothieViewModel, modifier: Modifier = Modifier
             if (!ui.hasUsageAccess) PermissionCard("Usage access needed", "Grant it on the Today tab to see your hours.", "Allow usage access", USAGE_SETTINGS)
             return@Column
         }
+        WeekInReview(p, vm)
+
         var selected by remember { mutableIntStateOf(p.riskHours.firstOrNull()?.hour ?: p.currentHour) }
         val riskSet = p.riskHours.map { it.hour }.toSet()
 

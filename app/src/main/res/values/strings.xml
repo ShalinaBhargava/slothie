@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Slothie</string>
+    <string name="blocker_label">Slothie focus blocker</string>
+    <string name="blocker_description">Covers the apps you marked as distractions during a focus session. It reads only which app is in front, never what is on screen.</string>
 </resources>

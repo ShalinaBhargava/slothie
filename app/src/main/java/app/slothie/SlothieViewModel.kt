@@ -9,6 +9,7 @@ import app.slothie.ai.SlothBrain
 import app.slothie.apps.AppCatalog
 import app.slothie.apps.AppInfo
 import app.slothie.apps.Category
+import app.slothie.focus.FocusSession
 import app.slothie.nudge.Nap
 import app.slothie.nudge.NudgeScheduler
 import app.slothie.ui.Mood
@@ -41,6 +42,8 @@ data class UiState(
     val nudgesEnabled: Boolean = true,
     val nappingUntil: Long = 0L,
     val lastRefresh: Long = 0L,
+    val blockerOn: Boolean = false,
+    val focusEndsAt: Long = 0L,
 )
 
 class SlothieViewModel(app: Application) : AndroidViewModel(app) {
@@ -66,6 +69,7 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         viewModelScope.launch {
+            _ui.value = _ui.value.copy(blockerOn = FocusSession.blockerEnabled(ctx), focusEndsAt = FocusSession.endsAt(ctx))
             val has = reader.hasPermission()
             val dnd = Nap.hasAccess(ctx)
             if (!has) {
@@ -116,6 +120,16 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
     fun setNudges(v: Boolean) {
         NudgeScheduler.setEnabled(ctx, v)
         _ui.value = _ui.value.copy(nudgesEnabled = v)
+    }
+
+    fun startFocus(minutes: Int) {
+        FocusSession.start(ctx, minutes)
+        _ui.value = _ui.value.copy(focusEndsAt = FocusSession.endsAt(ctx))
+    }
+
+    fun endFocus() {
+        FocusSession.end(ctx)
+        _ui.value = _ui.value.copy(focusEndsAt = 0L)
     }
 
     fun napNow(minutes: Int) {
