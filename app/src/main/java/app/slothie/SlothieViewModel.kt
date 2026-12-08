@@ -9,6 +9,7 @@ import app.slothie.ai.SlothBrain
 import app.slothie.apps.AppCatalog
 import app.slothie.apps.AppInfo
 import app.slothie.apps.Category
+import app.slothie.focus.BreakPlan
 import app.slothie.focus.FocusSession
 import app.slothie.nudge.Nap
 import app.slothie.nudge.NudgeScheduler
@@ -122,8 +123,8 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
         _ui.value = _ui.value.copy(nudgesEnabled = v)
     }
 
-    fun startFocus(minutes: Int) {
-        FocusSession.start(ctx, minutes)
+    fun startFocus(minutes: Int, plan: BreakPlan = BreakPlan.NONE) {
+        FocusSession.start(ctx, minutes, plan)
         _ui.value = _ui.value.copy(focusEndsAt = FocusSession.endsAt(ctx))
     }
 

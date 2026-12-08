@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,7 +23,7 @@ import java.time.format.DateTimeFormatter
 
 /** Shown over a distraction app during a focus session. */
 @Composable
-fun BlockScreen(label: String, endsAt: Long, onBackToWork: () -> Unit) {
+fun BlockScreen(label: String, endsAt: Long, onBackToWork: () -> Unit, onEndSession: () -> Unit) {
     val until = Instant.ofEpochMilli(endsAt).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a"))
     Box(Modifier.fillMaxSize().background(Palette.bg).padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -35,6 +36,7 @@ fun BlockScreen(label: String, endsAt: Long, onBackToWork: () -> Unit) {
                 textAlign = TextAlign.Center,
             )
             Button(onClick = onBackToWork) { Text("Back to work") }
+            TextButton(onClick = onEndSession) { Text("End focus session") }
         }
     }
 }

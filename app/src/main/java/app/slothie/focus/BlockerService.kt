@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 
 /**
  * During a focus session, covers any app marked as a distraction with a full-screen block screen.
+ * Breaks in a break plan lift the cover; the next work stretch puts it back.
  *
  * It reads only the package name of the app that comes to the front, which Android sends with
  * each window change. It never reads what is on screen, and it does nothing while no session runs.
@@ -32,11 +33,17 @@ class BlockerService : AccessibilityService() {
             .toSet()
     }
     private var watcher: Job? = null
+    /** The app most recently in front, so the cover can be re-applied when a break ends. */
+    private var front: String? = null
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
-        evaluate(pkg)
+        // The cover is itself a Slothie window, so its events carry this package name. Acting on
+        // them would hide the cover, the blocked app would show again, and the two would flicker.
+        if (pkg == packageName) return
+        front = pkg
+        apply(pkg)
     }
 
     override fun onInterrupt() = Unit
@@ -48,9 +55,9 @@ class BlockerService : AccessibilityService() {
         super.onDestroy()
     }
 
-    /** Covers [pkg] if a session is running and the app is a distraction; otherwise clears the cover. */
-    private fun evaluate(pkg: String) {
-        if (!FocusSession.isActive(this)) {
+    /** Covers [pkg] when a work stretch is running and the app is a distraction; otherwise clears the cover. */
+    private fun apply(pkg: String) {
+        if (!FocusSession.isActive(this) || FocusSession.onBreak(this)) {
             overlay.hide()
             return
         }
@@ -58,7 +65,10 @@ class BlockerService : AccessibilityService() {
         if (pkg in exempt() || !catalog.isDistraction(pkg)) overlay.hide() else cover(pkg)
     }
 
-    /** Takes the cover down when the session ends, even if no window changes happen after that. */
+    /**
+     * Once a second, while a session runs: takes the cover down when the session ends, lifts it for
+     * breaks, and puts it back for work stretches. None of those changes produce a window event.
+     */
     private fun startWatching() {
         if (watcher?.isActive == true) return
         watcher = scope.launch {
@@ -68,6 +78,7 @@ class BlockerService : AccessibilityService() {
                     overlay.hide()
                     break
                 }
+                front?.let { apply(it) }
             }
         }
     }
@@ -77,7 +88,12 @@ class BlockerService : AccessibilityService() {
         val endsAt = FocusSession.endsAt(this)
         overlay.show(pkg) {
             SlothieTheme {
-                BlockScreen(label = label, endsAt = endsAt, onBackToWork = ::goHome)
+                BlockScreen(
+                    label = label,
+                    endsAt = endsAt,
+                    onBackToWork = ::goHome,
+                    onEndSession = ::endSession,
+                )
             }
         }
     }
@@ -87,6 +103,12 @@ class BlockerService : AccessibilityService() {
         performGlobalAction(GLOBAL_ACTION_HOME)
     }
 
-    /** Never cover Slothie itself, the launcher, or the settings screens the user needs to turn the blocker off. */
-    private fun exempt(): Set<String> = home + setOf(packageName, "com.android.settings", "com.android.systemui")
+    /** Ends the session from the block screen, so it can be ended without going back to the Today tab. */
+    private fun endSession() {
+        FocusSession.end(this)
+        overlay.hide()
+    }
+
+    /** Never cover the launcher, the system UI, or the settings screens the user needs to turn the blocker off. */
+    private fun exempt(): Set<String> = home + setOf("com.android.settings", "com.android.systemui")
 }
