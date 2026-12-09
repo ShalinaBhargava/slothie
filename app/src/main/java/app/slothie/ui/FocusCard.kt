@@ -7,12 +7,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,14 +27,25 @@ import app.slothie.focus.BreakPlan
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
-private val LENGTHS = listOf(15 to "15 min", 25 to "25 min", 50 to "50 min", 90 to "90 min", 120 to "2 hours")
+/** Same range and snapping as Kumo's length slider: 15 minutes to 6 hours, in steps of 5. */
+private const val MIN_MINUTES = 15
+private const val MAX_MINUTES = 360
+private const val STEP_MINUTES = 5
+
 private val BREAKS = listOf("No breaks" to BreakPlan.NONE, "25 on, 5 off" to BreakPlan.POMODORO, "50 on, 10 off" to BreakPlan.LONG)
+
+private fun focusLength(minutes: Int): String = when {
+    minutes < 60 -> "$minutes min"
+    minutes % 60 == 0 -> "${minutes / 60} h"
+    else -> "${minutes / 60} h ${minutes % 60} min"
+}
 
 @Composable
 fun FocusCard(ui: UiState, vm: SlothieViewModel) {
     val ctx = LocalContext.current
-    var lengthIndex by remember { mutableIntStateOf(1) }
+    var minutes by rememberSaveable { mutableIntStateOf(25) }
     var breakIndex by remember { mutableIntStateOf(0) }
     SlothCard {
         SectionTitle("Focus session")
@@ -47,18 +62,17 @@ fun FocusCard(ui: UiState, vm: SlothieViewModel) {
                 }) { Text("Turn on the blocker") }
             }
             else -> {
-                Dim("Length")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LENGTHS.take(3).forEachIndexed { i, (_, label) ->
-                        Choice(label, selected = lengthIndex == i, modifier = Modifier.weight(1f)) { lengthIndex = i }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LENGTHS.drop(3).forEachIndexed { j, (_, label) ->
-                        val i = j + 3
-                        Choice(label, selected = lengthIndex == i, modifier = Modifier.weight(1f)) { lengthIndex = i }
-                    }
-                }
+                Text(focusLength(minutes), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                Slider(
+                    value = minutes.toFloat(),
+                    onValueChange = { minutes = ((it / STEP_MINUTES).roundToInt() * STEP_MINUTES).coerceIn(MIN_MINUTES, MAX_MINUTES) },
+                    valueRange = MIN_MINUTES.toFloat()..MAX_MINUTES.toFloat(),
+                    colors = SliderDefaults.colors(
+                        thumbColor = MaterialTheme.colorScheme.primary,
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                )
                 Dim("Breaks")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     BREAKS.forEachIndexed { i, (label, _) ->
@@ -67,8 +81,8 @@ fun FocusCard(ui: UiState, vm: SlothieViewModel) {
                 }
                 Dim("During a break, every app is fine. Nothing is covered until the next work stretch starts.")
                 Button(onClick = {
-                    vm.startFocus(LENGTHS[lengthIndex].first, BREAKS[breakIndex].second)
-                }) { Text("Start ${LENGTHS[lengthIndex].second}") }
+                    vm.startFocus(minutes, BREAKS[breakIndex].second)
+                }) { Text("Start ${focusLength(minutes)}") }
             }
         }
     }
