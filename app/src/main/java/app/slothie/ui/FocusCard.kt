@@ -55,7 +55,6 @@ fun FocusCard(ui: UiState, vm: SlothieViewModel) {
     var breakIndex by remember { mutableIntStateOf(0) }
     SlothCard {
         SectionTitle("Focus session")
-        Text("${ui.coins} coins", style = MaterialTheme.typography.headlineSmall, color = Palette.ochre)
         Dim(
             "1 coin per ${FocusSession.MINUTES_PER_COIN} focused minutes. Ending a session early costs " +
                 "${FocusSession.CANCEL_PENALTY} coins. Every ${FocusSession.ATTEMPTS_PER_COIN_LOST} attempts to open a blocked app cost 1 coin.",
