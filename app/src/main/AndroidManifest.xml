@@ -6,10 +6,8 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
-    <!-- Nudges before a risky hour, and the "nap" notification. -->
+    <!-- Nudges before a risky hour. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Nap mode = Do Not Disturb for a while. Granted by the user in Settings. -->
-    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Only used to download the open-weight model from Hugging Face. Usage data never leaves the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -49,7 +47,6 @@
         </activity>
 
         <receiver android:name=".nudge.NudgeReceiver" android:exported="false" />
-        <receiver android:name=".nudge.NapReceiver" android:exported="false" />
         <receiver android:name=".nudge.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

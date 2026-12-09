@@ -115,25 +115,6 @@ fun TodayScreen(ui: UiState, vm: SlothieViewModel, modifier: Modifier = Modifier
             }
         }
 
-        // Nap
-        SlothCard {
-            SectionTitle("Nap mode")
-            if (ui.nappingUntil > 0L) {
-                val t = Instant.ofEpochMilli(ui.nappingUntil).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a"))
-                Dim("Holding Do Not Disturb until $t.")
-                OutlinedButton(onClick = { vm.endNap() }) { Text("End nap") }
-            } else {
-                Dim(
-                    if (ui.hasDndAccess) "I turn on Do Not Disturb and let go by myself. Zero effort for you."
-                    else "Needs Do Not Disturb access once. Tap a nap and I will ask.",
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { vm.napNow(30) }) { Text("Nap 30 min") }
-                    FilledTonalButton(onClick = { vm.napNow(60) }) { Text("Nap 60 min") }
-                }
-            }
-        }
-
         // The sloth's note
         SlothCard {
             SectionTitle("A word from Slothie")

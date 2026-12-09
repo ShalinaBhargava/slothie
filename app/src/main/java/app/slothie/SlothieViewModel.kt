@@ -12,7 +12,6 @@ import app.slothie.apps.Category
 import app.slothie.focus.BreakPlan
 import app.slothie.focus.Cancelled
 import app.slothie.focus.FocusSession
-import app.slothie.nudge.Nap
 import app.slothie.nudge.NudgeScheduler
 import app.slothie.ui.Mood
 import app.slothie.usage.Profile
@@ -31,7 +30,6 @@ import kotlinx.coroutines.withContext
 
 data class UiState(
     val hasUsageAccess: Boolean = false,
-    val hasDndAccess: Boolean = false,
     val profile: Profile? = null,
     val days: Int = 7,
     val apps: List<Pair<AppInfo, Double>> = emptyList(),
@@ -42,7 +40,6 @@ data class UiState(
     val sorting: Boolean = false,
     val sortMessage: String? = null,
     val nudgesEnabled: Boolean = true,
-    val nappingUntil: Long = 0L,
     val lastRefresh: Long = 0L,
     val blockerOn: Boolean = false,
     val focusEndsAt: Long = 0L,
@@ -78,9 +75,8 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
                 cancelled = FocusSession.cancelled(ctx),
             )
             val has = reader.hasPermission()
-            val dnd = Nap.hasAccess(ctx)
             if (!has) {
-                _ui.value = _ui.value.copy(hasUsageAccess = false, hasDndAccess = dnd, profile = null, nappingUntil = Nap.napping(ctx))
+                _ui.value = _ui.value.copy(hasUsageAccess = false, profile = null)
                 return@launch
             }
             val days = _ui.value.days
@@ -93,8 +89,8 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
             val apps = profile.appTotals.entries.sortedByDescending { it.value }
                 .map { catalog.info(it.key) to it.value / days }
             _ui.value = _ui.value.copy(
-                hasUsageAccess = true, hasDndAccess = dnd, profile = profile, apps = apps,
-                mood = moodFor(profile), nappingUntil = Nap.napping(ctx), lastRefresh = System.currentTimeMillis(),
+                hasUsageAccess = true, profile = profile, apps = apps,
+                mood = moodFor(profile), lastRefresh = System.currentTimeMillis(),
             )
             NudgeScheduler.schedule(
                 ctx,
@@ -149,16 +145,6 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissCancelled() {
         FocusSession.dismissCancelled(ctx)
         _ui.value = _ui.value.copy(cancelled = null)
-    }
-
-    fun napNow(minutes: Int) {
-        Nap.start(ctx, minutes)
-        _ui.value = _ui.value.copy(nappingUntil = Nap.napping(ctx), hasDndAccess = Nap.hasAccess(ctx))
-    }
-
-    fun endNap() {
-        Nap.end(ctx)
-        _ui.value = _ui.value.copy(nappingUntil = 0L)
     }
 
     // ------------------------------------------------------------------ model

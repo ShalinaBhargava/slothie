@@ -3,6 +3,7 @@ package app.slothie.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,16 +44,24 @@ fun SettingsScreen(ui: UiState, vm: SlothieViewModel, modifier: Modifier = Modif
         SlothCard {
             SectionTitle("Permissions")
             PermRow("Usage access", ui.hasUsageAccess, USAGE_SETTINGS)
-            PermRow("Do Not Disturb access (for naps)", ui.hasDndAccess, DND_SETTINGS)
         }
 
         SlothCard {
             SectionTitle("History window")
             Dim("How many days back to learn from: ${ui.days}. Android keeps detailed events for roughly the last week or two.")
             Slider(value = ui.days.toFloat(), onValueChange = { }, onValueChangeFinished = { }, valueRange = 3f..14f, steps = 10, enabled = false)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (d in listOf(3, 7, 10, 14)) {
-                    if (d == ui.days) Button(onClick = {}) { Text("$d days") } else OutlinedButton(onClick = { vm.setDays(d) }) { Text("$d days") }
+                    val padding = PaddingValues(horizontal = 4.dp)
+                    if (d == ui.days) {
+                        Button(onClick = {}, modifier = Modifier.weight(1f), contentPadding = padding) {
+                            Text("$d days", maxLines = 1, softWrap = false)
+                        }
+                    } else {
+                        OutlinedButton(onClick = { vm.setDays(d) }, modifier = Modifier.weight(1f), contentPadding = padding) {
+                            Text("$d days", maxLines = 1, softWrap = false)
+                        }
+                    }
                 }
             }
         }
@@ -60,7 +69,7 @@ fun SettingsScreen(ui: UiState, vm: SlothieViewModel, modifier: Modifier = Modif
         SlothCard {
             SectionTitle("Nudges")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Dim("A notification 12 minutes before each risk hour, with one-tap nap.")
+                Dim("A notification 12 minutes before each risk hour.")
                 Switch(checked = ui.nudgesEnabled, onCheckedChange = { vm.setNudges(it) })
             }
         }
