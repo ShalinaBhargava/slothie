@@ -52,6 +52,8 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <receiver android:name=".nudge.FocusStartReceiver" android:exported="false" />
+
         <!-- Focus blocker: covers distracting apps during a focus session. Reads package names only. -->
         <service
             android:name=".focus.BlockerService"

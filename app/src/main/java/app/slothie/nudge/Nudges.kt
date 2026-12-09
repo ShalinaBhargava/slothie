@@ -10,6 +10,8 @@ import androidx.core.app.NotificationCompat
 import app.slothie.MainActivity
 import app.slothie.R
 import app.slothie.SlothieApp
+import app.slothie.focus.BreakPlan
+import app.slothie.focus.FocusSession
 import app.slothie.usage.hourLabel
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -87,7 +89,7 @@ class NudgeReceiver : BroadcastReceiver() {
         val body = buildString {
             append("You are on the phone at this hour on $chance% of days, usually about $minutes min")
             if (apps.isNotBlank()) append(", mostly $apps")
-            append(".")
+            append(". Want to start a focus session?")
         }
         val n = NotificationCompat.Builder(context, SlothieApp.CHANNEL_NUDGES)
             .setSmallIcon(R.drawable.ic_sloth_small)
@@ -95,11 +97,31 @@ class NudgeReceiver : BroadcastReceiver() {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(open)
+            .addAction(0, "Focus 25 min", focusAction(context, hour, 25, code = 300 + hour))
+            .addAction(0, "Focus 50 min", focusAction(context, hour, 50, code = 400 + hour))
             .setAutoCancel(true)
             .build()
         nm.notify(1000 + hour, n)
         // Same time tomorrow.
         NudgeScheduler.arm(context, hour)
+    }
+}
+
+/** One-tap action on a nudge: a focus session of [minutes], starting from the nudge's hour. */
+private fun focusAction(c: Context, hour: Int, minutes: Int, code: Int): PendingIntent {
+    val i = Intent(c, FocusStartReceiver::class.java).putExtra("minutes", minutes).putExtra("hour", hour)
+    return PendingIntent.getBroadcast(c, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+}
+
+/** Starts a focus session from a nudge's action, clears that nudge and opens Slothie to show it. */
+class FocusStartReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val minutes = intent.getIntExtra("minutes", 25).coerceIn(15, 360)
+        FocusSession.start(context, minutes, BreakPlan.NONE)
+        context.getSystemService(NotificationManager::class.java).cancel(1000 + intent.getIntExtra("hour", 0))
+        context.startActivity(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
     }
 }
 
