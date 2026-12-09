@@ -20,12 +20,21 @@ data class BreakPlan(val workMinutes: Int, val breakMinutes: Int) {
 data class Cancelled(val atMs: Long, val plannedMinutes: Int, val elapsedMinutes: Int, val plan: BreakPlan)
 
 /**
- * A timed focus session with an optional break plan, and the coins it earns. Only times and a
- * coin count are stored, in this app's own preferences on this phone.
+ * A timed focus session with an optional break plan, and the coins it moves. Only times and a
+ * coin balance are stored, in this app's own preferences on this phone.
  */
 object FocusSession {
-    /** One coin for every focused minute. */
-    const val COINS_PER_MINUTE = 1
+    /** Every install starts with this many coins. */
+    const val START_COINS = 100
+    /** Ending a session early costs this many coins. */
+    const val CANCEL_PENALTY = 10
+    /** A completed session earns one coin per this many planned minutes. */
+    const val MINUTES_PER_COIN = 5
+    /** Every this-many attempts to open a blocked app costs one coin. */
+    const val ATTEMPTS_PER_COIN_LOST = 3
+
+    /** Bumped when the coin rules change; an older balance is reset to [START_COINS] once. */
+    private const val RULES_VERSION = 2
 
     private const val PREFS = "focus"
     private const val WALLET = "wallet"
@@ -35,12 +44,14 @@ object FocusSession {
     private const val KEY_WORK = "workMin"
     private const val KEY_BREAK = "breakMin"
     private const val KEY_AWARDED_FOR = "awardedFor"
-    private const val KEY_COINS = "coins"
     private const val KEY_CANCELLED_AT = "cancelledAt"
     private const val KEY_CANCELLED_PLANNED = "cancelledPlanned"
     private const val KEY_CANCELLED_ELAPSED = "cancelledElapsed"
     private const val KEY_CANCELLED_WORK = "cancelledWork"
     private const val KEY_CANCELLED_BREAK = "cancelledBreak"
+    private const val KEY_COINS = "coins"
+    private const val KEY_ATTEMPTS = "blockedAttempts"
+    private const val KEY_RULES_VERSION = "rulesVersion"
 
     /** Epoch millis when the running session ends, or 0 when none is running. */
     fun endsAt(ctx: Context): Long {
@@ -80,7 +91,7 @@ object FocusSession {
         }
     }
 
-    /** Ends the running session early and remembers it, so the app can offer to restart it. */
+    /** Ends the running session early: costs [CANCEL_PENALTY] coins and is remembered for a restart. */
     fun cancel(ctx: Context, nowMs: Long = System.currentTimeMillis()) {
         if (!isActive(ctx)) return
         val p = prefs(ctx)
@@ -88,7 +99,7 @@ object FocusSession {
         val elapsed = ((nowMs - start) / 60_000L).toInt().coerceAtLeast(0)
         val planned = p.getInt(KEY_PLANNED, 0)
         val plan = plan(ctx)
-        award(ctx, elapsed, start)
+        adjust(ctx, -CANCEL_PENALTY)
         p.edit {
             remove(KEY_ENDS_AT)
             putLong(KEY_CANCELLED_AT, nowMs)
@@ -100,27 +111,59 @@ object FocusSession {
     }
 
     /**
-     * Pays out a session that has run to its planned end. It can be called from anywhere, so a
-     * session that finished while the app was closed still earns its coins.
+     * Pays out a session that has run to its planned end: one coin per [MINUTES_PER_COIN] planned
+     * minutes, once per session. It can be called from anywhere, so a session that finished while
+     * the app was closed still pays out.
      */
     fun settle(ctx: Context, nowMs: Long = System.currentTimeMillis()) {
         val p = prefs(ctx)
         val end = p.getLong(KEY_ENDS_AT, 0L)
         if (end == 0L || end > nowMs) return
-        award(ctx, p.getInt(KEY_PLANNED, 0), p.getLong(KEY_STARTED_AT, 0L))
+        val startedAt = p.getLong(KEY_STARTED_AT, 0L)
+        if (p.getLong(KEY_AWARDED_FOR, 0L) != startedAt) {
+            adjust(ctx, p.getInt(KEY_PLANNED, 0) / MINUTES_PER_COIN)
+            p.edit { putLong(KEY_AWARDED_FOR, startedAt) }
+        }
         p.edit { remove(KEY_ENDS_AT) }
     }
 
-    /** Coins earned so far. */
-    fun coins(ctx: Context): Int = wallet(ctx).getInt(KEY_COINS, 0)
+    /** Coins in the balance. Every install starts at [START_COINS]. */
+    fun coins(ctx: Context): Int {
+        ensureWallet(ctx)
+        return wallet(ctx).getInt(KEY_COINS, START_COINS)
+    }
 
-    /** Adds the coins for [minutes] of focus, once per session (keyed by its start time). */
-    private fun award(ctx: Context, minutes: Int, startedAt: Long) {
-        val p = prefs(ctx)
-        if (startedAt == 0L || p.getLong(KEY_AWARDED_FOR, 0L) == startedAt) return
+    /**
+     * Counts one attempt to open a blocked app. Every [ATTEMPTS_PER_COIN_LOST] attempts takes a coin.
+     * Returns true when this attempt took one.
+     */
+    fun recordBlockedAttempt(ctx: Context): Boolean {
+        ensureWallet(ctx)
         val w = wallet(ctx)
-        w.edit { putInt(KEY_COINS, w.getInt(KEY_COINS, 0) + minutes.coerceAtLeast(0) * COINS_PER_MINUTE) }
-        p.edit { putLong(KEY_AWARDED_FOR, startedAt) }
+        val attempts = w.getInt(KEY_ATTEMPTS, 0) + 1
+        w.edit { putInt(KEY_ATTEMPTS, attempts) }
+        if (attempts % ATTEMPTS_PER_COIN_LOST != 0) return false
+        adjust(ctx, -1)
+        return true
+    }
+
+    /** Gives an install that still has an older balance the [START_COINS] start, once. */
+    private fun ensureWallet(ctx: Context) {
+        val w = wallet(ctx)
+        if (w.getInt(KEY_RULES_VERSION, 0) < RULES_VERSION) {
+            w.edit {
+                putInt(KEY_COINS, START_COINS)
+                putInt(KEY_RULES_VERSION, RULES_VERSION)
+            }
+        }
+    }
+
+    /** Moves the balance by [delta], never below zero. */
+    private fun adjust(ctx: Context, delta: Int) {
+        ensureWallet(ctx)
+        val w = wallet(ctx)
+        val next = (w.getInt(KEY_COINS, START_COINS) + delta).coerceAtLeast(0)
+        w.edit { putInt(KEY_COINS, next) }
     }
 
     /** The last session that was ended early, or null once it has been restarted or dismissed. */

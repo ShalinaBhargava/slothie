@@ -42,16 +42,22 @@ import app.slothie.apps.Category
 @Composable
 fun AppsScreen(ui: UiState, vm: SlothieViewModel, modifier: Modifier = Modifier) {
     val brainState by vm.brain.state.collectAsStateWithLifecycle()
+    // Apps are locked while a focus session runs, so the cover can't be switched off mid-session.
+    val locked = ui.focusEndsAt > 0L
     LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("Apps", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
         item {
             SlothCard {
+                if (locked) {
+                    SectionTitle("Locked during your focus session")
+                    Dim("Categories and distraction flags can't be changed until the session ends.")
+                }
                 SectionTitle("Let Slothie sort them")
                 Dim("Gemma reads the app names on the phone and files each one as Feed, Video, Game, Chat, Tool, Work or Health. Flip any it gets wrong; your choice always wins.")
                 val ready = brainState is SlothBrain.ModelState.Ready || brainState is SlothBrain.ModelState.OnDisk
-                Button(onClick = { vm.sortApps() }, enabled = ready && !ui.sorting) {
+                Button(onClick = { vm.sortApps() }, enabled = ready && !ui.sorting && !locked) {
                     Text(if (ui.sorting) "Sorting..." else "Sort with Gemma")
                 }
                 if (ui.sorting) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -61,13 +67,13 @@ fun AppsScreen(ui: UiState, vm: SlothieViewModel, modifier: Modifier = Modifier)
         }
         if (ui.apps.isEmpty()) item { Dim("No usage recorded yet.") }
         items(ui.apps, key = { it.first.pkg }) { (info, minsPerDay) ->
-            AppRow(info, minsPerDay, vm)
+            AppRow(info, minsPerDay, vm, locked)
         }
     }
 }
 
 @Composable
-private fun AppRow(info: AppInfo, minsPerDay: Double, vm: SlothieViewModel) {
+private fun AppRow(info: AppInfo, minsPerDay: Double, vm: SlothieViewModel, locked: Boolean) {
     val icon = remember(info.pkg) { vm.catalog.icon(info.pkg)?.toBitmap(96, 96)?.asImageBitmap() }
     var menu by remember { mutableStateOf(false) }
     SlothCard {
@@ -80,7 +86,11 @@ private fun AppRow(info: AppInfo, minsPerDay: Double, vm: SlothieViewModel) {
             }
             Column(horizontalAlignment = Alignment.End) {
                 Box {
-                    AssistChip(onClick = { menu = true }, label = { Text(info.category.label) })
+                    AssistChip(
+                        onClick = { menu = true },
+                        label = { Text(info.category.label) },
+                        enabled = !locked,
+                    )
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         for (c in Category.entries) DropdownMenuItem(text = { Text(c.label) }, onClick = { menu = false; vm.setCategory(info.pkg, c) })
                     }
@@ -88,7 +98,7 @@ private fun AppRow(info: AppInfo, minsPerDay: Double, vm: SlothieViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("distraction", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(6.dp))
-                    Switch(checked = info.distraction, onCheckedChange = { vm.setDistraction(info.pkg, it) })
+                    Switch(checked = info.distraction, enabled = !locked, onCheckedChange = { vm.setDistraction(info.pkg, it) })
                 }
             }
         }

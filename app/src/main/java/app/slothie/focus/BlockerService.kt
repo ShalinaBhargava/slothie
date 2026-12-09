@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
 import app.slothie.MainActivity
 import app.slothie.apps.AppCatalog
 import app.slothie.ui.BlockScreen
@@ -36,6 +37,8 @@ class BlockerService : AccessibilityService() {
     private var watcher: Job? = null
     /** The app most recently in front, so the cover can be re-applied when a break ends. */
     private var front: String? = null
+    /** The blocked app whose current visit has already been counted as an attempt. */
+    private var counted: String? = null
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -58,12 +61,23 @@ class BlockerService : AccessibilityService() {
 
     /** Covers [pkg] when a work stretch is running and the app is a distraction; otherwise clears the cover. */
     private fun apply(pkg: String) {
-        if (!FocusSession.isActive(this) || FocusSession.onBreak(this)) {
+        if (!FocusSession.isActive(this)) {
+            overlay.hide()
+            counted = null
+            return
+        }
+        if (FocusSession.onBreak(this)) {
+            // A break is not the user leaving the app, so `counted` is kept.
             overlay.hide()
             return
         }
         startWatching()
-        if (pkg in exempt() || !catalog.isDistraction(pkg)) overlay.hide() else cover(pkg)
+        if (pkg in exempt() || !catalog.isDistraction(pkg)) {
+            overlay.hide()
+            counted = null
+        } else {
+            cover(pkg)
+        }
     }
 
     /**
@@ -86,6 +100,13 @@ class BlockerService : AccessibilityService() {
     }
 
     private fun cover(pkg: String) {
+        // One attempt per time the user goes to a blocked app; repeats while it stays in front don't count.
+        if (counted != pkg) {
+            counted = pkg
+            if (FocusSession.recordBlockedAttempt(this)) {
+                Toast.makeText(this, "Blocked app: -1 coin", Toast.LENGTH_SHORT).show()
+            }
+        }
         val label = catalog.label(pkg)
         val endsAt = FocusSession.endsAt(this)
         overlay.show(pkg) {

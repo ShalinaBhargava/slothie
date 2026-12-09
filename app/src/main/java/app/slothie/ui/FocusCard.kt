@@ -56,7 +56,10 @@ fun FocusCard(ui: UiState, vm: SlothieViewModel) {
     SlothCard {
         SectionTitle("Focus session")
         Text("${ui.coins} coins", style = MaterialTheme.typography.headlineSmall, color = Palette.ochre)
-        Dim("You earn ${FocusSession.COINS_PER_MINUTE} coin per focused minute. A cancelled session keeps the time you got done.")
+        Dim(
+            "1 coin per ${FocusSession.MINUTES_PER_COIN} focused minutes. Ending a session early costs " +
+                "${FocusSession.CANCEL_PENALTY} coins. Every ${FocusSession.ATTEMPTS_PER_COIN_LOST} attempts to open a blocked app cost 1 coin.",
+        )
         ui.cancelled?.takeIf { ui.focusEndsAt == 0L }?.let { CancelledNotice(it, vm) }
         when {
             ui.focusEndsAt > 0L -> {
