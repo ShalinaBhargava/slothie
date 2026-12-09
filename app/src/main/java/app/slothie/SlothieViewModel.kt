@@ -10,6 +10,7 @@ import app.slothie.apps.AppCatalog
 import app.slothie.apps.AppInfo
 import app.slothie.apps.Category
 import app.slothie.focus.BreakPlan
+import app.slothie.focus.Cancelled
 import app.slothie.focus.FocusSession
 import app.slothie.nudge.Nap
 import app.slothie.nudge.NudgeScheduler
@@ -45,6 +46,7 @@ data class UiState(
     val lastRefresh: Long = 0L,
     val blockerOn: Boolean = false,
     val focusEndsAt: Long = 0L,
+    val cancelled: Cancelled? = null,
 )
 
 class SlothieViewModel(app: Application) : AndroidViewModel(app) {
@@ -70,7 +72,11 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         viewModelScope.launch {
-            _ui.value = _ui.value.copy(blockerOn = FocusSession.blockerEnabled(ctx), focusEndsAt = FocusSession.endsAt(ctx))
+            _ui.value = _ui.value.copy(
+                blockerOn = FocusSession.blockerEnabled(ctx),
+                focusEndsAt = FocusSession.endsAt(ctx),
+                cancelled = FocusSession.cancelled(ctx),
+            )
             val has = reader.hasPermission()
             val dnd = Nap.hasAccess(ctx)
             if (!has) {
@@ -125,12 +131,24 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startFocus(minutes: Int, plan: BreakPlan = BreakPlan.NONE) {
         FocusSession.start(ctx, minutes, plan)
-        _ui.value = _ui.value.copy(focusEndsAt = FocusSession.endsAt(ctx))
+        _ui.value = _ui.value.copy(focusEndsAt = FocusSession.endsAt(ctx), cancelled = null)
     }
 
+    /** Ends the running session early and keeps it, so the Today tab can offer a restart. */
     fun endFocus() {
-        FocusSession.end(ctx)
-        _ui.value = _ui.value.copy(focusEndsAt = 0L)
+        FocusSession.cancel(ctx)
+        _ui.value = _ui.value.copy(focusEndsAt = 0L, cancelled = FocusSession.cancelled(ctx))
+    }
+
+    /** Starts the cancelled session again with the same length and breaks. */
+    fun restartCancelled() {
+        val c = _ui.value.cancelled ?: return
+        startFocus(c.plannedMinutes, c.plan)
+    }
+
+    fun dismissCancelled() {
+        FocusSession.dismissCancelled(ctx)
+        _ui.value = _ui.value.copy(cancelled = null)
     }
 
     fun napNow(minutes: Int) {

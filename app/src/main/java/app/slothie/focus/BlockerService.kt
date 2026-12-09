@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import app.slothie.MainActivity
 import app.slothie.apps.AppCatalog
 import app.slothie.ui.BlockScreen
 import app.slothie.ui.SlothieTheme
@@ -103,10 +104,17 @@ class BlockerService : AccessibilityService() {
         performGlobalAction(GLOBAL_ACTION_HOME)
     }
 
-    /** Ends the session from the block screen, so it can be ended without going back to the Today tab. */
+    /**
+     * Ends the session from the block screen: records it as cancelled, takes the cover down and
+     * opens Slothie, where the restart reminder is shown.
+     */
     private fun endSession() {
-        FocusSession.end(this)
+        FocusSession.cancel(this)
         overlay.hide()
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
     }
 
     /** Never cover the launcher, the system UI, or the settings screens the user needs to turn the blocker off. */

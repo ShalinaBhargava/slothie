@@ -20,10 +20,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.slothie.SlothieViewModel
 import app.slothie.UiState
 import app.slothie.focus.BreakPlan
+import app.slothie.focus.Cancelled
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -42,6 +44,9 @@ private fun focusLength(minutes: Int): String = when {
     else -> "${minutes / 60} h ${minutes % 60} min"
 }
 
+private fun clockTime(epochMs: Long): String =
+    Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a"))
+
 @Composable
 fun FocusCard(ui: UiState, vm: SlothieViewModel) {
     val ctx = LocalContext.current
@@ -49,10 +54,10 @@ fun FocusCard(ui: UiState, vm: SlothieViewModel) {
     var breakIndex by remember { mutableIntStateOf(0) }
     SlothCard {
         SectionTitle("Focus session")
+        ui.cancelled?.takeIf { ui.focusEndsAt == 0L }?.let { CancelledNotice(it, vm) }
         when {
             ui.focusEndsAt > 0L -> {
-                val until = Instant.ofEpochMilli(ui.focusEndsAt).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a"))
-                Dim("Focusing until $until. Apps you marked as distractions are covered until then, apart from breaks.")
+                Dim("Focusing until ${clockTime(ui.focusEndsAt)}. Apps you marked as distractions are covered until then, apart from breaks.")
                 OutlinedButton(onClick = { vm.endFocus() }) { Text("End focus") }
             }
             !ui.blockerOn -> {
@@ -85,6 +90,22 @@ fun FocusCard(ui: UiState, vm: SlothieViewModel) {
                 }) { Text("Start ${focusLength(minutes)}") }
             }
         }
+    }
+}
+
+/** Reminder after a session was ended early: shows how far it got and offers to start it again. */
+@Composable
+private fun CancelledNotice(c: Cancelled, vm: SlothieViewModel) {
+    Text(
+        "Session cancelled at ${clockTime(c.atMs)}",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = Palette.ochre,
+    )
+    Dim("You got ${focusLength(c.elapsedMinutes)} of ${focusLength(c.plannedMinutes)} done. Want to restart it?")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { vm.restartCancelled() }) { Text("Restart ${focusLength(c.plannedMinutes)}") }
+        OutlinedButton(onClick = { vm.dismissCancelled() }) { Text("Dismiss") }
     }
 }
 

@@ -16,6 +16,9 @@ data class BreakPlan(val workMinutes: Int, val breakMinutes: Int) {
     }
 }
 
+/** A session that was ended before its planned end. Kept until the user restarts it or dismisses it. */
+data class Cancelled(val atMs: Long, val plannedMinutes: Int, val elapsedMinutes: Int, val plan: BreakPlan)
+
 /**
  * A timed focus session with an optional break plan. Only its times are stored, in this app's
  * own preferences on this phone.
@@ -24,8 +27,14 @@ object FocusSession {
     private const val PREFS = "focus"
     private const val KEY_STARTED_AT = "startedAt"
     private const val KEY_ENDS_AT = "endsAt"
+    private const val KEY_PLANNED = "plannedMin"
     private const val KEY_WORK = "workMin"
     private const val KEY_BREAK = "breakMin"
+    private const val KEY_CANCELLED_AT = "cancelledAt"
+    private const val KEY_CANCELLED_PLANNED = "cancelledPlanned"
+    private const val KEY_CANCELLED_ELAPSED = "cancelledElapsed"
+    private const val KEY_CANCELLED_WORK = "cancelledWork"
+    private const val KEY_CANCELLED_BREAK = "cancelledBreak"
 
     /** Epoch millis when the running session ends, or 0 when none is running. */
     fun endsAt(ctx: Context): Long {
@@ -57,13 +66,46 @@ object FocusSession {
         prefs(ctx).edit {
             putLong(KEY_STARTED_AT, now)
             putLong(KEY_ENDS_AT, now + minutes * 60_000L)
+            putInt(KEY_PLANNED, minutes)
             putInt(KEY_WORK, plan.workMinutes)
             putInt(KEY_BREAK, plan.breakMinutes)
+            remove(KEY_CANCELLED_AT)
         }
     }
 
-    fun end(ctx: Context) {
-        prefs(ctx).edit { remove(KEY_ENDS_AT) }
+    /** Ends the running session early and remembers it, so the app can offer to restart it. */
+    fun cancel(ctx: Context, nowMs: Long = System.currentTimeMillis()) {
+        if (!isActive(ctx)) return
+        val p = prefs(ctx)
+        val start = p.getLong(KEY_STARTED_AT, nowMs)
+        val elapsed = ((nowMs - start) / 60_000L).toInt().coerceAtLeast(0)
+        val planned = p.getInt(KEY_PLANNED, 0)
+        val plan = plan(ctx)
+        p.edit {
+            remove(KEY_ENDS_AT)
+            putLong(KEY_CANCELLED_AT, nowMs)
+            putInt(KEY_CANCELLED_PLANNED, planned)
+            putInt(KEY_CANCELLED_ELAPSED, elapsed)
+            putInt(KEY_CANCELLED_WORK, plan.workMinutes)
+            putInt(KEY_CANCELLED_BREAK, plan.breakMinutes)
+        }
+    }
+
+    /** The last session that was ended early, or null once it has been restarted or dismissed. */
+    fun cancelled(ctx: Context): Cancelled? {
+        val p = prefs(ctx)
+        val at = p.getLong(KEY_CANCELLED_AT, 0L)
+        if (at == 0L) return null
+        return Cancelled(
+            atMs = at,
+            plannedMinutes = p.getInt(KEY_CANCELLED_PLANNED, 0),
+            elapsedMinutes = p.getInt(KEY_CANCELLED_ELAPSED, 0),
+            plan = BreakPlan(p.getInt(KEY_CANCELLED_WORK, 0), p.getInt(KEY_CANCELLED_BREAK, 0)),
+        )
+    }
+
+    fun dismissCancelled(ctx: Context) {
+        prefs(ctx).edit { remove(KEY_CANCELLED_AT) }
     }
 
     /** Whether the user has switched Slothie's accessibility blocker on. */
