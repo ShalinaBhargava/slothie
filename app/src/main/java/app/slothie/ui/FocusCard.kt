@@ -26,6 +26,7 @@ import app.slothie.SlothieViewModel
 import app.slothie.UiState
 import app.slothie.focus.BreakPlan
 import app.slothie.focus.Cancelled
+import app.slothie.focus.FocusSession
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -54,6 +55,8 @@ fun FocusCard(ui: UiState, vm: SlothieViewModel) {
     var breakIndex by remember { mutableIntStateOf(0) }
     SlothCard {
         SectionTitle("Focus session")
+        Text("${ui.coins} coins", style = MaterialTheme.typography.headlineSmall, color = Palette.ochre)
+        Dim("You earn ${FocusSession.COINS_PER_MINUTE} coin per focused minute. A cancelled session keeps the time you got done.")
         ui.cancelled?.takeIf { ui.focusEndsAt == 0L }?.let { CancelledNotice(it, vm) }
         when {
             ui.focusEndsAt > 0L -> {

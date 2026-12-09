@@ -44,6 +44,7 @@ data class UiState(
     val blockerOn: Boolean = false,
     val focusEndsAt: Long = 0L,
     val cancelled: Cancelled? = null,
+    val coins: Int = 0,
 )
 
 class SlothieViewModel(app: Application) : AndroidViewModel(app) {
@@ -69,7 +70,9 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         viewModelScope.launch {
+            FocusSession.settle(ctx)
             _ui.value = _ui.value.copy(
+                coins = FocusSession.coins(ctx),
                 blockerOn = FocusSession.blockerEnabled(ctx),
                 focusEndsAt = FocusSession.endsAt(ctx),
                 cancelled = FocusSession.cancelled(ctx),
@@ -133,7 +136,7 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
     /** Ends the running session early and keeps it, so the Today tab can offer a restart. */
     fun endFocus() {
         FocusSession.cancel(ctx)
-        _ui.value = _ui.value.copy(focusEndsAt = 0L, cancelled = FocusSession.cancelled(ctx))
+        _ui.value = _ui.value.copy(focusEndsAt = 0L, cancelled = FocusSession.cancelled(ctx), coins = FocusSession.coins(ctx))
     }
 
     /** Starts the cancelled session again with the same length and breaks. */

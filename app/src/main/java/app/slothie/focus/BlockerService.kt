@@ -75,6 +75,7 @@ class BlockerService : AccessibilityService() {
         watcher = scope.launch {
             while (isActive) {
                 delay(1_000)
+                FocusSession.settle(this@BlockerService)
                 if (!FocusSession.isActive(this@BlockerService)) {
                     overlay.hide()
                     break

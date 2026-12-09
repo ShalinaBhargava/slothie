@@ -20,16 +20,22 @@ data class BreakPlan(val workMinutes: Int, val breakMinutes: Int) {
 data class Cancelled(val atMs: Long, val plannedMinutes: Int, val elapsedMinutes: Int, val plan: BreakPlan)
 
 /**
- * A timed focus session with an optional break plan. Only its times are stored, in this app's
- * own preferences on this phone.
+ * A timed focus session with an optional break plan, and the coins it earns. Only times and a
+ * coin count are stored, in this app's own preferences on this phone.
  */
 object FocusSession {
+    /** One coin for every focused minute. */
+    const val COINS_PER_MINUTE = 1
+
     private const val PREFS = "focus"
+    private const val WALLET = "wallet"
     private const val KEY_STARTED_AT = "startedAt"
     private const val KEY_ENDS_AT = "endsAt"
     private const val KEY_PLANNED = "plannedMin"
     private const val KEY_WORK = "workMin"
     private const val KEY_BREAK = "breakMin"
+    private const val KEY_AWARDED_FOR = "awardedFor"
+    private const val KEY_COINS = "coins"
     private const val KEY_CANCELLED_AT = "cancelledAt"
     private const val KEY_CANCELLED_PLANNED = "cancelledPlanned"
     private const val KEY_CANCELLED_ELAPSED = "cancelledElapsed"
@@ -62,6 +68,7 @@ object FocusSession {
     }
 
     fun start(ctx: Context, minutes: Int, plan: BreakPlan) {
+        settle(ctx)
         val now = System.currentTimeMillis()
         prefs(ctx).edit {
             putLong(KEY_STARTED_AT, now)
@@ -81,6 +88,7 @@ object FocusSession {
         val elapsed = ((nowMs - start) / 60_000L).toInt().coerceAtLeast(0)
         val planned = p.getInt(KEY_PLANNED, 0)
         val plan = plan(ctx)
+        award(ctx, elapsed, start)
         p.edit {
             remove(KEY_ENDS_AT)
             putLong(KEY_CANCELLED_AT, nowMs)
@@ -89,6 +97,30 @@ object FocusSession {
             putInt(KEY_CANCELLED_WORK, plan.workMinutes)
             putInt(KEY_CANCELLED_BREAK, plan.breakMinutes)
         }
+    }
+
+    /**
+     * Pays out a session that has run to its planned end. It can be called from anywhere, so a
+     * session that finished while the app was closed still earns its coins.
+     */
+    fun settle(ctx: Context, nowMs: Long = System.currentTimeMillis()) {
+        val p = prefs(ctx)
+        val end = p.getLong(KEY_ENDS_AT, 0L)
+        if (end == 0L || end > nowMs) return
+        award(ctx, p.getInt(KEY_PLANNED, 0), p.getLong(KEY_STARTED_AT, 0L))
+        p.edit { remove(KEY_ENDS_AT) }
+    }
+
+    /** Coins earned so far. */
+    fun coins(ctx: Context): Int = wallet(ctx).getInt(KEY_COINS, 0)
+
+    /** Adds the coins for [minutes] of focus, once per session (keyed by its start time). */
+    private fun award(ctx: Context, minutes: Int, startedAt: Long) {
+        val p = prefs(ctx)
+        if (startedAt == 0L || p.getLong(KEY_AWARDED_FOR, 0L) == startedAt) return
+        val w = wallet(ctx)
+        w.edit { putInt(KEY_COINS, w.getInt(KEY_COINS, 0) + minutes.coerceAtLeast(0) * COINS_PER_MINUTE) }
+        p.edit { putLong(KEY_AWARDED_FOR, startedAt) }
     }
 
     /** The last session that was ended early, or null once it has been restarted or dismissed. */
@@ -117,4 +149,6 @@ object FocusSession {
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun wallet(ctx: Context) = ctx.getSharedPreferences(WALLET, Context.MODE_PRIVATE)
 }
