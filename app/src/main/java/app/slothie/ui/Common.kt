@@ -70,4 +70,3 @@ fun PermissionCard(title: String, body: String, action: String, settingsAction: 
 }
 
 val USAGE_SETTINGS = Settings.ACTION_USAGE_ACCESS_SETTINGS
-val DND_SETTINGS = Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS

@@ -6,10 +6,12 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
-    <!-- Nudges before a risky hour, and the "nap" notification. -->
+    <!-- Nudges before a risky hour. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Nap mode = Do Not Disturb for a while. Granted by the user in Settings. -->
-    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- Focus blocker without accessibility: drawing the block screen over other apps. Granted by the user. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Only used to download the open-weight model from Hugging Face. Usage data never leaves the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -48,12 +50,36 @@
             </intent-filter>
         </activity>
 
+        <!-- Focus blocker, usage-access path: runs for the length of a session. -->
+        <service
+            android:name=".focus.FocusBlockerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="focus_session_blocker" />
+        </service>
+
         <receiver android:name=".nudge.NudgeReceiver" android:exported="false" />
-        <receiver android:name=".nudge.NapReceiver" android:exported="false" />
         <receiver android:name=".nudge.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <receiver android:name=".nudge.FocusStartReceiver" android:exported="false" />
+
+        <!-- Focus blocker: covers distracting apps during a focus session. Reads package names only. -->
+        <service
+            android:name=".focus.BlockerService"
+            android:exported="false"
+            android:label="@string/blocker_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/blocker_service" />
+        </service>
     </application>
 </manifest>

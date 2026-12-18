@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import androidx.core.content.edit
+import app.slothie.focus.FocusSession
 
 enum class Category(val label: String, val distractionByDefault: Boolean) {
     FEED("Feed", true),
@@ -57,16 +58,31 @@ class AppCatalog(private val context: Context) {
 
     fun isDistraction(pkg: String) = info(pkg).distraction
 
-    fun setUserCategory(pkg: String, cat: Category) = prefs.edit {
-        putString("user.cat.$pkg", cat.name)
-        putBoolean("user.dis.$pkg", cat.distractionByDefault)
+    /** Categories and distraction flags are locked while a focus session runs. */
+    private fun locked() = FocusSession.isActive(context)
+
+    fun setUserCategory(pkg: String, cat: Category) {
+        if (locked()) return
+        prefs.edit {
+            putString("user.cat.$pkg", cat.name)
+            putBoolean("user.dis.$pkg", cat.distractionByDefault)
+        }
     }
 
-    fun setUserDistraction(pkg: String, value: Boolean) = prefs.edit { putBoolean("user.dis.$pkg", value) }
+    fun setUserDistraction(pkg: String, value: Boolean) {
+        if (locked()) return
+        prefs.edit { putBoolean("user.dis.$pkg", value) }
+    }
 
-    fun setModelCategory(pkg: String, cat: Category) = prefs.edit { putString("model.cat.$pkg", cat.name) }
+    fun setModelCategory(pkg: String, cat: Category) {
+        if (locked()) return
+        prefs.edit { putString("model.cat.$pkg", cat.name) }
+    }
 
-    fun resetUser(pkg: String) = prefs.edit { remove("user.cat.$pkg"); remove("user.dis.$pkg") }
+    fun resetUser(pkg: String) {
+        if (locked()) return
+        prefs.edit { remove("user.cat.$pkg"); remove("user.dis.$pkg") }
+    }
 
     private fun guess(pkg: String): Category {
         val p = pkg.lowercase()

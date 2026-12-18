@@ -25,6 +25,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +59,10 @@ fun TodayScreen(ui: UiState, vm: SlothieViewModel, modifier: Modifier = Modifier
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Today", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            CoinPill(ui.coins)
+        }
         // Mascot
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Sloth(ui.mood, Modifier.size(220.dp))
@@ -72,6 +77,8 @@ fun TodayScreen(ui: UiState, vm: SlothieViewModel, modifier: Modifier = Modifier
             style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth(),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
+
+        FocusCard(ui, vm)
 
         if (!ui.hasUsageAccess) {
             PermissionCard(
@@ -109,25 +116,6 @@ fun TodayScreen(ui: UiState, vm: SlothieViewModel, modifier: Modifier = Modifier
                         Box(Modifier.fillMaxWidth(r.probability.toFloat().coerceIn(0.02f, 1f)).height(8.dp).background(Palette.ochre))
                     }
                     if (r.topApps.isNotEmpty()) Dim(r.topApps.joinToString(", ") { vm.catalog.label(it.first) })
-                }
-            }
-        }
-
-        // Nap
-        SlothCard {
-            SectionTitle("Nap mode")
-            if (ui.nappingUntil > 0L) {
-                val t = Instant.ofEpochMilli(ui.nappingUntil).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a"))
-                Dim("Holding Do Not Disturb until $t.")
-                OutlinedButton(onClick = { vm.endNap() }) { Text("End nap") }
-            } else {
-                Dim(
-                    if (ui.hasDndAccess) "I turn on Do Not Disturb and let go by myself. Zero effort for you."
-                    else "Needs Do Not Disturb access once. Tap a nap and I will ask.",
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { vm.napNow(30) }) { Text("Nap 30 min") }
-                    FilledTonalButton(onClick = { vm.napNow(60) }) { Text("Nap 60 min") }
                 }
             }
         }
@@ -172,5 +160,17 @@ fun TodayScreen(ui: UiState, vm: SlothieViewModel, modifier: Modifier = Modifier
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** Coin balance in the top-right corner, the way Kumo shows its yarn. */
+@Composable
+private fun CoinPill(coins: Int) {
+    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("🪙", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(6.dp))
+            Text("$coins", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Palette.ochre)
+        }
     }
 }

@@ -32,15 +32,6 @@ object Prompts {
            usual_minutes_by_this_time and longest_break_today_minutes.
     """.trimIndent()
 
-    fun napPlan(statsJson: String, hourLabel: String): String = """
-        Stats JSON:
-        $statsJson
-
-        It is almost $hourLabel, one of their risky hours. In two sentences, tell them what you
-        (the sloth) are about to do: hold Do Not Disturb for a bit, and what they could do with the
-        hour instead. Be specific about the apps named for that hour. Stay under 50 words.
-    """.trimIndent()
-
     val SYSTEM_SORTER = """
         You sort Android apps into categories. Reply with JSON only: an array of objects with keys
         "package" and "category". Categories: ${Category.entries.joinToString(", ") { it.name }}.

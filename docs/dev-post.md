@@ -22,7 +22,7 @@ Who gets to be lazier: anyone who has ever opened Digital Wellbeing, stared at a
 
 ## Code
 
-**GitHub:** [ShalinaBhargava/slothie](https://github.com/ShalinaBhargava/slothie)
+{% embed https://github.com/ShalinaBhargava/slothie %}
 
 MIT licensed. Kotlin, Jetpack Compose, no backend, no accounts.
 

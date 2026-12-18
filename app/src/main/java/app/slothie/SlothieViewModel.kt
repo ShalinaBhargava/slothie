@@ -9,7 +9,11 @@ import app.slothie.ai.SlothBrain
 import app.slothie.apps.AppCatalog
 import app.slothie.apps.AppInfo
 import app.slothie.apps.Category
-import app.slothie.nudge.Nap
+import app.slothie.focus.BlockerMode
+import app.slothie.focus.BlockerStatus
+import app.slothie.focus.BreakPlan
+import app.slothie.focus.Cancelled
+import app.slothie.focus.FocusSession
 import app.slothie.nudge.NudgeScheduler
 import app.slothie.ui.Mood
 import app.slothie.usage.Profile
@@ -28,7 +32,6 @@ import kotlinx.coroutines.withContext
 
 data class UiState(
     val hasUsageAccess: Boolean = false,
-    val hasDndAccess: Boolean = false,
     val profile: Profile? = null,
     val days: Int = 7,
     val apps: List<Pair<AppInfo, Double>> = emptyList(),
@@ -39,8 +42,12 @@ data class UiState(
     val sorting: Boolean = false,
     val sortMessage: String? = null,
     val nudgesEnabled: Boolean = true,
-    val nappingUntil: Long = 0L,
     val lastRefresh: Long = 0L,
+    val blocker: BlockerMode = BlockerMode.None,
+    val canDrawOverlay: Boolean = false,
+    val focusEndsAt: Long = 0L,
+    val cancelled: Cancelled? = null,
+    val coins: Int = 0,
 )
 
 class SlothieViewModel(app: Application) : AndroidViewModel(app) {
@@ -66,10 +73,17 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         viewModelScope.launch {
+            FocusSession.settle(ctx)
+            _ui.value = _ui.value.copy(
+                coins = FocusSession.coins(ctx),
+                blocker = BlockerStatus.mode(ctx),
+                canDrawOverlay = BlockerStatus.canDrawOverlays(ctx),
+                focusEndsAt = FocusSession.endsAt(ctx),
+                cancelled = FocusSession.cancelled(ctx),
+            )
             val has = reader.hasPermission()
-            val dnd = Nap.hasAccess(ctx)
             if (!has) {
-                _ui.value = _ui.value.copy(hasUsageAccess = false, hasDndAccess = dnd, profile = null, nappingUntil = Nap.napping(ctx))
+                _ui.value = _ui.value.copy(hasUsageAccess = false, profile = null)
                 return@launch
             }
             val days = _ui.value.days
@@ -82,8 +96,8 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
             val apps = profile.appTotals.entries.sortedByDescending { it.value }
                 .map { catalog.info(it.key) to it.value / days }
             _ui.value = _ui.value.copy(
-                hasUsageAccess = true, hasDndAccess = dnd, profile = profile, apps = apps,
-                mood = moodFor(profile), nappingUntil = Nap.napping(ctx), lastRefresh = System.currentTimeMillis(),
+                hasUsageAccess = true, profile = profile, apps = apps,
+                mood = moodFor(profile), lastRefresh = System.currentTimeMillis(),
             )
             NudgeScheduler.schedule(
                 ctx,
@@ -118,14 +132,26 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
         _ui.value = _ui.value.copy(nudgesEnabled = v)
     }
 
-    fun napNow(minutes: Int) {
-        Nap.start(ctx, minutes)
-        _ui.value = _ui.value.copy(nappingUntil = Nap.napping(ctx), hasDndAccess = Nap.hasAccess(ctx))
+    fun startFocus(minutes: Int, plan: BreakPlan = BreakPlan.NONE) {
+        FocusSession.start(ctx, minutes, plan)
+        _ui.value = _ui.value.copy(focusEndsAt = FocusSession.endsAt(ctx), cancelled = null)
     }
 
-    fun endNap() {
-        Nap.end(ctx)
-        _ui.value = _ui.value.copy(nappingUntil = 0L)
+    /** Ends the running session early and keeps it, so the Today tab can offer a restart. */
+    fun endFocus() {
+        FocusSession.cancel(ctx)
+        _ui.value = _ui.value.copy(focusEndsAt = 0L, cancelled = FocusSession.cancelled(ctx), coins = FocusSession.coins(ctx))
+    }
+
+    /** Starts the cancelled session again with the same length and breaks. */
+    fun restartCancelled() {
+        val c = _ui.value.cancelled ?: return
+        startFocus(c.plannedMinutes, c.plan)
+    }
+
+    fun dismissCancelled() {
+        FocusSession.dismissCancelled(ctx)
+        _ui.value = _ui.value.copy(cancelled = null)
     }
 
     // ------------------------------------------------------------------ model
