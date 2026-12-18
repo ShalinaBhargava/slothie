@@ -3,6 +3,7 @@ package app.slothie.focus
 import android.content.ComponentName
 import android.content.Context
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.edit
 
 /** Work for [workMinutes], then a break for [breakMinutes], repeating until the session ends. */
@@ -88,6 +89,20 @@ object FocusSession {
             putInt(KEY_WORK, plan.workMinutes)
             putInt(KEY_BREAK, plan.breakMinutes)
             remove(KEY_CANCELLED_AT)
+        }
+        startBlocker(ctx)
+    }
+
+    /**
+     * Starts the usage-access blocker for the session. Android can refuse a foreground service
+     * started from a background context, such as a nudge's action; then the session simply runs
+     * without it until Slothie is opened and the session is started again.
+     */
+    private fun startBlocker(ctx: Context) {
+        try {
+            FocusBlockerService.start(ctx)
+        } catch (e: RuntimeException) {
+            Log.w("SlothieBlocker", "Could not start the blocker service", e)
         }
     }
 

@@ -8,6 +8,10 @@
         tools:ignore="ProtectedPermissions" />
     <!-- Nudges before a risky hour. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Focus blocker without accessibility: drawing the block screen over other apps. Granted by the user. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Only used to download the open-weight model from Hugging Face. Usage data never leaves the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -45,6 +49,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Focus blocker, usage-access path: runs for the length of a session. -->
+        <service
+            android:name=".focus.FocusBlockerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="focus_session_blocker" />
+        </service>
 
         <receiver android:name=".nudge.NudgeReceiver" android:exported="false" />
         <receiver android:name=".nudge.BootReceiver" android:exported="false">

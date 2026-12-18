@@ -1,6 +1,7 @@
 package app.slothie.ui
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.slothie.SlothieViewModel
 import app.slothie.UiState
+import app.slothie.focus.BlockerMode
 import app.slothie.focus.BreakPlan
 import app.slothie.focus.Cancelled
 import app.slothie.focus.FocusSession
@@ -65,11 +67,21 @@ fun FocusCard(ui: UiState, vm: SlothieViewModel) {
                 Dim("Focusing until ${clockTime(ui.focusEndsAt)}. Apps you marked as distractions are covered until then, apart from breaks.")
                 OutlinedButton(onClick = { vm.endFocus() }) { Text("End focus") }
             }
-            !ui.blockerOn -> {
-                Dim("Turn on the blocker once, and I will cover distracting apps while you focus. It only reads which app is in front.")
-                Button(onClick = {
-                    ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }) { Text("Turn on the blocker") }
+            ui.blocker == BlockerMode.None -> {
+                Dim("Allow two things once, and I will cover distracting apps while you focus. It only reads which app is in front.")
+                if (!ui.hasUsageAccess) {
+                    Button(onClick = {
+                        ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }) { Text("Allow usage access") }
+                }
+                if (!ui.canDrawOverlay) {
+                    Button(onClick = {
+                        ctx.startActivity(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }) { Text("Display over other apps") }
+                }
             }
             else -> {
                 Text(focusLength(minutes), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)

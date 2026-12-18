@@ -1,14 +1,8 @@
 package app.slothie.focus
 
 import android.accessibilityservice.AccessibilityService
-import android.content.Intent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import android.widget.Toast
-import app.slothie.MainActivity
-import app.slothie.apps.AppCatalog
-import app.slothie.ui.BlockScreen
-import app.slothie.ui.SlothieTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,21 +18,16 @@ import kotlinx.coroutines.launch
  *
  * It reads only the package name of the app that comes to the front, which Android sends with
  * each window change. It never reads what is on screen, and it does nothing while no session runs.
+ * Without this service, [FocusBlockerService] does the same job from usage access.
  */
 class BlockerService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val catalog by lazy { AppCatalog(this) }
-    private val overlay by lazy { BlockOverlay(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY) }
-    private val home by lazy {
-        packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
-            .map { it.activityInfo.packageName }
-            .toSet()
+    private val controller by lazy {
+        BlockController(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY) { performGlobalAction(GLOBAL_ACTION_HOME) }
     }
     private var watcher: Job? = null
     /** The app most recently in front, so the cover can be re-applied when a break ends. */
     private var front: String? = null
-    /** The blocked app whose current visit has already been counted as an attempt. */
-    private var counted: String? = null
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -47,37 +36,17 @@ class BlockerService : AccessibilityService() {
         // them would hide the cover, the blocked app would show again, and the two would flicker.
         if (pkg == packageName) return
         front = pkg
-        apply(pkg)
+        if (FocusSession.isActive(this)) startWatching()
+        controller.update(pkg)
     }
 
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
         watcher?.cancel()
-        overlay.hide()
+        controller.hide()
         scope.cancel()
         super.onDestroy()
-    }
-
-    /** Covers [pkg] when a work stretch is running and the app is a distraction; otherwise clears the cover. */
-    private fun apply(pkg: String) {
-        if (!FocusSession.isActive(this)) {
-            overlay.hide()
-            counted = null
-            return
-        }
-        if (FocusSession.onBreak(this)) {
-            // A break is not the user leaving the app, so `counted` is kept.
-            overlay.hide()
-            return
-        }
-        startWatching()
-        if (pkg in exempt() || !catalog.isDistraction(pkg)) {
-            overlay.hide()
-            counted = null
-        } else {
-            cover(pkg)
-        }
     }
 
     /**
@@ -91,54 +60,11 @@ class BlockerService : AccessibilityService() {
                 delay(1_000)
                 FocusSession.settle(this@BlockerService)
                 if (!FocusSession.isActive(this@BlockerService)) {
-                    overlay.hide()
+                    controller.hide()
                     break
                 }
-                front?.let { apply(it) }
+                front?.let { controller.update(it) }
             }
         }
     }
-
-    private fun cover(pkg: String) {
-        // One attempt per time the user goes to a blocked app; repeats while it stays in front don't count.
-        if (counted != pkg) {
-            counted = pkg
-            if (FocusSession.recordBlockedAttempt(this)) {
-                Toast.makeText(this, "Blocked app: -1 coin", Toast.LENGTH_SHORT).show()
-            }
-        }
-        val label = catalog.label(pkg)
-        val endsAt = FocusSession.endsAt(this)
-        overlay.show(pkg) {
-            SlothieTheme {
-                BlockScreen(
-                    label = label,
-                    endsAt = endsAt,
-                    onBackToWork = ::goHome,
-                    onEndSession = ::endSession,
-                )
-            }
-        }
-    }
-
-    private fun goHome() {
-        overlay.hide()
-        performGlobalAction(GLOBAL_ACTION_HOME)
-    }
-
-    /**
-     * Ends the session from the block screen: records it as cancelled, takes the cover down and
-     * opens Slothie, where the restart reminder is shown.
-     */
-    private fun endSession() {
-        FocusSession.cancel(this)
-        overlay.hide()
-        startActivity(
-            Intent(this, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        )
-    }
-
-    /** Never cover the launcher, the system UI, or the settings screens the user needs to turn the blocker off. */
-    private fun exempt(): Set<String> = home + setOf("com.android.settings", "com.android.systemui")
 }

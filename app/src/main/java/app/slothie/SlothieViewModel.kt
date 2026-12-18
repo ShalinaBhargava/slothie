@@ -9,6 +9,8 @@ import app.slothie.ai.SlothBrain
 import app.slothie.apps.AppCatalog
 import app.slothie.apps.AppInfo
 import app.slothie.apps.Category
+import app.slothie.focus.BlockerMode
+import app.slothie.focus.BlockerStatus
 import app.slothie.focus.BreakPlan
 import app.slothie.focus.Cancelled
 import app.slothie.focus.FocusSession
@@ -41,7 +43,8 @@ data class UiState(
     val sortMessage: String? = null,
     val nudgesEnabled: Boolean = true,
     val lastRefresh: Long = 0L,
-    val blockerOn: Boolean = false,
+    val blocker: BlockerMode = BlockerMode.None,
+    val canDrawOverlay: Boolean = false,
     val focusEndsAt: Long = 0L,
     val cancelled: Cancelled? = null,
     val coins: Int = 0,
@@ -73,7 +76,8 @@ class SlothieViewModel(app: Application) : AndroidViewModel(app) {
             FocusSession.settle(ctx)
             _ui.value = _ui.value.copy(
                 coins = FocusSession.coins(ctx),
-                blockerOn = FocusSession.blockerEnabled(ctx),
+                blocker = BlockerStatus.mode(ctx),
+                canDrawOverlay = BlockerStatus.canDrawOverlays(ctx),
                 focusEndsAt = FocusSession.endsAt(ctx),
                 cancelled = FocusSession.cancelled(ctx),
             )
